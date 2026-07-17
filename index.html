@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Darkroom — Extract. Rename. Export.</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+<style>
+  :root{
+    --bg:#16130f;
+    --panel:#211c17;
+    --panel-2:#2a231c;
+    --paper:#efe6d8;
+    --paper-dim:#dcd0bc;
+    --safelight:#c8402f;
+    --safelight-dim:#8f2e22;
+    --safelight-glow: rgba(200,64,47,0.35);
+    --text-hi:#f1e9dc;
+    --text-lo:#a89a86;
+    --ok:#6a8f5c;
+    --line: rgba(241,233,220,0.12);
+    --radius: 4px;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:
+      radial-gradient(ellipse 900px 500px at 15% -10%, rgba(200,64,47,0.10), transparent 60%),
+      radial-gradient(ellipse 700px 500px at 100% 10%, rgba(200,64,47,0.06), transparent 60%),
+      var(--bg);
+    color:var(--text-hi);
+    font-family:'Inter',sans-serif;
+    min-height:100vh;
+    -webkit-font-smoothing:antialiased;
+  }
+  ::selection{background:var(--safelight);color:var(--paper);}
+
+  a{color:var(--safelight);}
+
+  /* ---------- Layout shell w/ sprocket-hole film-strip border ---------- */
+  .filmshell{
+    max-width:1080px;
+    margin:0 auto;
+    padding:0 34px;
+    position:relative;
+  }
+  .filmshell::before,
+  .filmshell::after{
+    content:"";
+    position:absolute;
+    top:0; bottom:0;
+    width:22px;
+    background-image: radial-gradient(circle, var(--bg) 5px, transparent 5.5px);
+    background-size: 22px 34px;
+    background-repeat: repeat-y;
+    background-position: center;
+    background-color: var(--panel-2);
+    z-index:2;
+  }
+  .filmshell::before{ left:0; border-radius:2px;}
+  .filmshell::after{ right:0; border-radius:2px;}
+
+  /* ---------- Hero ---------- */
+  header.hero{
+    padding:64px 0 40px;
+    text-align:center;
+    border-bottom:1px solid var(--line);
+  }
+  .eyebrow{
+    font-family:'IBM Plex Mono', monospace;
+    letter-spacing:.24em;
+    text-transform:uppercase;
+    font-size:12px;
+    color:var(--safelight);
+    margin-bottom:14px;
+  }
+  .eyebrow::before{content:"● "; }
+  h1{
+    font-family:'Bebas Neue', sans-serif;
+    font-weight:400;
+    font-size:clamp(48px, 8vw, 92px);
+    letter-spacing:.02em;
+    line-height:.95;
+    margin:0 0 14px;
+    color:var(--text-hi);
+  }
+  h1 span{color:var(--safelight);}
+  .hero p{
+    max-width:520px;
+    margin:0 auto;
+    color:var(--text-lo);
+    font-size:16px;
+    line-height:1.6;
+  }
+
+  /* ---------- Sections ---------- */
+  section{ padding:44px 0; border-bottom:1px solid var(--line); }
+  .section-label{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:12px;
+    letter-spacing:.18em;
+    text-transform:uppercase;
+    color:var(--text-lo);
+    display:flex;
+    align-items:center;
+    gap:10px;
+    margin-bottom:20px;
+  }
+  .section-label .num{ color:var(--safelight); }
+  .section-label::after{
+    content:"";
+    flex:1;
+    height:1px;
+    background:var(--line);
+  }
+
+  /* ---------- Tabs ---------- */
+  .tabs{ display:flex; gap:4px; margin-bottom:20px; flex-wrap:wrap;}
+  .tab-btn{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:13px;
+    background:transparent;
+    color:var(--text-lo);
+    border:1px solid var(--line);
+    padding:10px 16px;
+    border-radius:var(--radius);
+    cursor:pointer;
+    transition:.15s;
+  }
+  .tab-btn:hover{ color:var(--text-hi); border-color:var(--text-lo); }
+  .tab-btn.active{
+    color:var(--paper);
+    background:var(--safelight);
+    border-color:var(--safelight);
+  }
+  .tab-panel{ display:none; }
+  .tab-panel.active{ display:block; }
+
+  label.field-label{
+    display:block;
+    font-size:13px;
+    color:var(--text-lo);
+    margin-bottom:8px;
+  }
+  input[type="text"], input[type="url"], textarea{
+    width:100%;
+    background:var(--panel);
+    border:1px solid var(--line);
+    color:var(--text-hi);
+    padding:12px 14px;
+    border-radius:var(--radius);
+    font-family:'IBM Plex Mono', monospace;
+    font-size:14px;
+    outline:none;
+    transition:.15s;
+  }
+  input[type="text"]:focus, input[type="url"]:focus, textarea:focus{
+    border-color:var(--safelight);
+    box-shadow:0 0 0 3px var(--safelight-glow);
+  }
+  textarea{ min-height:140px; resize:vertical; line-height:1.5; }
+
+  .row{ display:flex; gap:12px; flex-wrap:wrap; margin-top:14px; align-items:flex-end;}
+  .row > div{ flex:1; min-width:220px; }
+
+  .btn{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:13px;
+    letter-spacing:.04em;
+    text-transform:uppercase;
+    background:var(--safelight);
+    color:var(--paper);
+    border:1px solid var(--safelight);
+    padding:12px 22px;
+    border-radius:var(--radius);
+    cursor:pointer;
+    transition:.15s;
+    white-space:nowrap;
+  }
+  .btn:hover{ background:var(--safelight-dim); border-color:var(--safelight-dim); }
+  .btn:disabled{ opacity:.4; cursor:not-allowed; }
+  .btn.ghost{
+    background:transparent;
+    color:var(--text-hi);
+    border:1px solid var(--line);
+  }
+  .btn.ghost:hover{ border-color:var(--text-lo); }
+  .btn.small{ padding:8px 14px; font-size:12px; }
+
+  .helptext{ font-size:12.5px; color:var(--text-lo); margin-top:8px; line-height:1.5;}
+  .helptext strong{ color:var(--text-hi); }
+
+  .upload-drop{
+    border:1.5px dashed var(--line);
+    border-radius:var(--radius);
+    padding:36px 20px;
+    text-align:center;
+    color:var(--text-lo);
+    cursor:pointer;
+    transition:.15s;
+  }
+  .upload-drop:hover, .upload-drop.drag{
+    border-color:var(--safelight);
+    color:var(--text-hi);
+    background:rgba(200,64,47,0.06);
+  }
+  .upload-drop input{ display:none; }
+
+  .status-line{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:12.5px;
+    margin-top:14px;
+    min-height:18px;
+    color:var(--text-lo);
+  }
+  .status-line.err{ color:#e07a6d; }
+  .status-line.ok{ color:var(--ok); }
+
+  /* ---------- Contact sheet toolbar ---------- */
+  .sheet-toolbar{
+    display:flex;
+    gap:12px;
+    flex-wrap:wrap;
+    align-items:center;
+    justify-content:space-between;
+    margin-bottom:24px;
+  }
+  .pattern-tool{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .pattern-tool input{ width:180px; }
+  .count-badge{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:12px;
+    color:var(--text-lo);
+  }
+  .count-badge b{ color:var(--text-hi); }
+
+  /* ---------- Frame grid ---------- */
+  .grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fill, minmax(200px, 1fr));
+    gap:20px;
+  }
+  .frame{
+    background:var(--paper);
+    border-radius:2px;
+    padding:10px 10px 14px;
+    position:relative;
+    box-shadow:0 6px 18px rgba(0,0,0,.35);
+    transition:.15s;
+  }
+  .frame.excluded{ opacity:.35; }
+  .frame-top{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    font-family:'IBM Plex Mono', monospace;
+    font-size:11px;
+    color:#6b5f4f;
+    margin-bottom:8px;
+  }
+  .frame-num::before{ content:"FR "; color:#a89a86;}
+  .frame-remove{
+    background:none; border:none; cursor:pointer;
+    color:#8a7c68; font-size:15px; line-height:1;
+    padding:2px 4px;
+  }
+  .frame-remove:hover{ color:var(--safelight-dim); }
+  .frame-imgwrap{
+    width:100%;
+    aspect-ratio:1/1;
+    background:repeating-conic-gradient(#d8cdb8 0% 25%, #cfc2a8 0% 50%) 50%/16px 16px;
+    border-radius:2px;
+    overflow:hidden;
+    display:flex; align-items:center; justify-content:center;
+    margin-bottom:10px;
+  }
+  .frame-imgwrap img{ width:100%; height:100%; object-fit:cover; display:block; }
+  .frame-imgwrap .broken{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:11px;
+    color:#8a7c68;
+    text-align:center;
+    padding:8px;
+  }
+  .frame input[type="text"]{
+    background:#fff;
+    color:#2a2318;
+    border:1px solid #cabb9f;
+    font-size:12.5px;
+    padding:8px 10px;
+  }
+  .frame input[type="text"]:focus{
+    border-color:var(--safelight);
+    box-shadow:0 0 0 2px rgba(200,64,47,.18);
+  }
+  .frame-meta{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    margin-top:8px;
+  }
+  .ext-badge{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:10.5px;
+    color:#6b5f4f;
+    background:#e2d6bf;
+    padding:2px 6px;
+    border-radius:2px;
+  }
+  .include-toggle{
+    display:flex; align-items:center; gap:5px;
+    font-size:11px; color:#6b5f4f;
+    cursor:pointer;
+    font-family:'IBM Plex Mono', monospace;
+  }
+  .bulk-upload-box{
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    background:var(--panel);
+    padding:16px 18px;
+    margin-bottom:24px;
+  }
+  .bulk-upload-title{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:12.5px;
+    letter-spacing:.06em;
+    text-transform:uppercase;
+    color:var(--text-hi);
+    margin-bottom:6px;
+  }
+  .bulk-upload-box textarea{
+    min-height:90px;
+    margin-top:12px;
+  }
+  .bulk-upload-actions{
+    display:flex;
+    align-items:center;
+    gap:14px;
+    flex-wrap:wrap;
+    margin-top:12px;
+  }
+  .bulk-upload-actions .status-line{
+    margin-top:0;
+    min-height:auto;
+  }
+
+  .empty-state{
+    text-align:center;
+    padding:50px 20px;
+    color:var(--text-lo);
+    font-size:14px;
+    border:1px dashed var(--line);
+    border-radius:var(--radius);
+  }
+
+  /* ---------- Export bar ---------- */
+  .export-bar{
+    position:sticky;
+    bottom:0;
+    background:linear-gradient(to top, var(--bg) 70%, transparent);
+    padding:24px 0 30px;
+    display:flex;
+    justify-content:center;
+  }
+  .export-inner{
+    background:var(--panel-2);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:16px 22px;
+    display:flex;
+    align-items:center;
+    gap:18px;
+    flex-wrap:wrap;
+    box-shadow:0 10px 30px rgba(0,0,0,.5);
+  }
+  .progress-track{
+    width:160px;
+    height:6px;
+    background:var(--panel);
+    border-radius:3px;
+    overflow:hidden;
+    display:none;
+  }
+  .progress-track.show{ display:block; }
+  .progress-fill{
+    height:100%;
+    width:0%;
+    background:var(--safelight);
+    transition:width .2s;
+  }
+
+  footer{
+    text-align:center;
+    padding:36px 0 60px;
+    color:var(--text-lo);
+    font-size:12px;
+    font-family:'IBM Plex Mono', monospace;
+  }
+
+  @media (max-width:560px){
+    .filmshell{ padding:0 26px; }
+    header.hero{ padding:48px 0 30px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="filmshell">
+
+  <header class="hero">
+    <div class="eyebrow">Contact Sheet Utility</div>
+    <h1>DARK<span>ROOM</span></h1>
+    <p>Pull every image off a webpage, rename each frame by hand, and export the whole roll as a single ZIP.</p>
+  </header>
+
+  <!-- ============ SOURCE SECTION ============ -->
+  <section>
+    <div class="section-label"><span class="num">01</span> Load images</div>
+
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="url">From URL</button>
+      <button class="tab-btn" data-tab="paste">Paste HTML</button>
+      <button class="tab-btn" data-tab="upload">Upload files</button>
+    </div>
+
+    <!-- URL TAB -->
+    <div class="tab-panel active" id="tab-url">
+      <label class="field-label" for="urlInput">Webpage URL</label>
+      <div class="row">
+        <div>
+          <input type="url" id="urlInput" placeholder="https://example.com/gallery">
+        </div>
+        <button class="btn" id="fetchUrlBtn">Extract images</button>
+      </div>
+      <div class="helptext">
+        Fetched through a public read-only proxy so the page's images can be reached from the browser. Some sites
+        block this — if extraction fails, use <strong>Paste HTML</strong> (view-source of the page) or
+        <strong>Upload files</strong> instead.
+      </div>
+      <div class="status-line" id="urlStatus"></div>
+    </div>
+
+    <!-- PASTE TAB -->
+    <div class="tab-panel" id="tab-paste">
+      <label class="field-label" for="htmlInput">Page HTML source</label>
+      <textarea id="htmlInput" placeholder="Paste the page's HTML source here (Ctrl+U / View Page Source)..."></textarea>
+      <div class="row">
+        <div>
+          <label class="field-label" for="baseUrlInput">Base URL (to resolve relative image paths)</label>
+          <input type="url" id="baseUrlInput" placeholder="https://example.com">
+        </div>
+        <button class="btn" id="parseHtmlBtn">Extract images</button>
+      </div>
+      <div class="status-line" id="pasteStatus"></div>
+    </div>
+
+    <!-- UPLOAD TAB -->
+    <div class="tab-panel" id="tab-upload">
+      <label class="upload-drop" id="dropZone">
+        <div>Drop image files here, or click to browse</div>
+        <div class="helptext" style="margin-top:6px;">Most reliable option — no proxy, no CORS issues.</div>
+        <input type="file" id="fileInput" accept="image/*" multiple>
+      </label>
+      <div class="status-line" id="uploadStatus"></div>
+    </div>
+  </section>
+
+  <!-- ============ CONTACT SHEET SECTION ============ -->
+  <section>
+    <div class="section-label"><span class="num">02</span> Rename frames</div>
+
+    <div class="sheet-toolbar">
+      <div class="pattern-tool">
+        <input type="text" id="patternInput" placeholder="e.g. product-photo">
+        <button class="btn ghost small" id="applyPatternBtn">Apply to all as name-01, name-02…</button>
+      </div>
+      <div class="count-badge"><b id="countIncluded">0</b> of <span id="countTotal">0</span> selected</div>
+    </div>
+
+    <div class="bulk-upload-box">
+      <div class="bulk-upload-title">Bulk rename from a list</div>
+      <div class="helptext">
+        Type or paste one name per line, applied in order to the frames below (top to bottom, in the order shown).
+        To target specific frames instead, use two columns per line: <strong>original-filename,new-name</strong>.
+      </div>
+      <textarea id="namesTextInput" placeholder="frame-01&#10;frame-02&#10;frame-03&#10;…"></textarea>
+      <div class="bulk-upload-actions">
+        <button class="btn ghost small" id="applyNamesTextBtn">Apply names</button>
+        <span class="status-line" id="bulkUploadStatus"></span>
+      </div>
+    </div>
+
+    <div class="grid" id="grid">
+      <div class="empty-state" id="emptyState">No images loaded yet. Use section 01 above to pull some in.</div>
+    </div>
+  </section>
+
+</div>
+
+<div class="export-bar">
+  <div class="export-inner">
+    <button class="btn" id="downloadBtn" disabled>Download ZIP</button>
+    <div class="progress-track" id="progressTrack"><div class="progress-fill" id="progressFill"></div></div>
+    <div class="status-line" id="exportStatus" style="margin:0;"></div>
+  </div>
+</div>
+
+<footer>Runs entirely in your browser. Nothing is uploaded or stored anywhere.</footer>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------------- State ----------------
+  // item: { id, kind:'file'|'remote', file?, src?, previewUrl, name, ext, include }
+  let items = [];
+  let idCounter = 0;
+
+  const grid = document.getElementById('grid');
+  const emptyState = document.getElementById('emptyState');
+  const countIncluded = document.getElementById('countIncluded');
+  const countTotal = document.getElementById('countTotal');
+  const downloadBtn = document.getElementById('downloadBtn');
+
+  const PROXY_RAW = (u) => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u);
+
+  // ---------------- Tabs ----------------
+  document.querySelectorAll('.tab-btn').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+      document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('tab-'+btn.dataset.tab).classList.add('active');
+    });
+  });
+
+  // ---------------- Helpers ----------------
+  function sanitizeBase(name){
+    return (name || 'image')
+      .toString()
+      .trim()
+      .replace(/[\/\\?%*:|"<>]/g, '-')
+      .replace(/\s+/g, '_')
+      .slice(0, 80) || 'image';
+  }
+
+  function extFromUrl(url){
+    try{
+      const clean = url.split('?')[0].split('#')[0];
+      const m = clean.match(/\.([a-zA-Z0-9]{2,5})$/);
+      return m ? m[1].toLowerCase() : 'jpg';
+    }catch(e){ return 'jpg'; }
+  }
+
+  function extFromMime(type){
+    const map = {'image/jpeg':'jpg','image/png':'png','image/gif':'gif','image/webp':'webp','image/svg+xml':'svg','image/bmp':'bmp','image/avif':'avif'};
+    return map[type] || 'jpg';
+  }
+
+  function baseNameFromUrl(url){
+    try{
+      const clean = url.split('?')[0].split('#')[0];
+      const parts = clean.split('/').filter(Boolean);
+      let last = parts[parts.length-1] || 'image';
+      last = last.replace(/\.[a-zA-Z0-9]{2,5}$/, '');
+      return decodeURIComponent(last) || 'image';
+    }catch(e){ return 'image'; }
+  }
+
+  function setStatus(id, msg, type){
+    const el = document.getElementById(id);
+    el.textContent = msg || '';
+    el.className = 'status-line' + (type ? ' '+type : '');
+  }
+
+  // ---------------- Extraction: from raw HTML string ----------------
+  function extractImageUrlsFromHtml(htmlStr, baseUrl){
+    const doc = new DOMParser().parseFromString(htmlStr, 'text/html');
+    const urls = new Set();
+
+    doc.querySelectorAll('img').forEach(img=>{
+      const candidates = [img.getAttribute('src'), img.getAttribute('data-src'), img.getAttribute('data-lazy-src')];
+      const srcset = img.getAttribute('srcset');
+      if(srcset){
+        // take the largest candidate from srcset
+        const first = srcset.split(',')[0].trim().split(' ')[0];
+        candidates.push(first);
+      }
+      candidates.forEach(c=>{
+        if(c && !c.startsWith('data:')) urls.add(c);
+      });
+    });
+
+    doc.querySelectorAll('source[srcset]').forEach(s=>{
+      const first = s.getAttribute('srcset').split(',')[0].trim().split(' ')[0];
+      if(first && !first.startsWith('data:')) urls.add(first);
+    });
+
+    const resolved = [];
+    urls.forEach(u=>{
+      try{
+        const abs = baseUrl ? new URL(u, baseUrl).href : new URL(u).href;
+        resolved.push(abs);
+      }catch(e){ /* skip unresolvable relative urls with no base */ }
+    });
+    return resolved;
+  }
+
+  function addRemoteItems(urls, statusId){
+    if(urls.length === 0){
+      setStatus(statusId, 'No images found.', 'err');
+      return;
+    }
+    let added = 0;
+    urls.forEach(u=>{
+      // avoid exact duplicates
+      if(items.some(it=>it.src === u)) return;
+      const id = 'it'+(idCounter++);
+      items.push({
+        id, kind:'remote', src:u,
+        name: sanitizeBase(baseNameFromUrl(u)),
+        ext: extFromUrl(u),
+        include:true
+      });
+      added++;
+    });
+    setStatus(statusId, added + ' image(s) added to the contact sheet below.', 'ok');
+    renderGrid();
+  }
+
+  // ---------------- URL tab ----------------
+  document.getElementById('fetchUrlBtn').addEventListener('click', async ()=>{
+    const url = document.getElementById('urlInput').value.trim();
+    if(!url){ setStatus('urlStatus','Enter a URL first.','err'); return; }
+    setStatus('urlStatus','Fetching page…');
+    try{
+      const res = await fetch(PROXY_RAW(url));
+      if(!res.ok) throw new Error('HTTP '+res.status);
+      const html = await res.text();
+      const urls = extractImageUrlsFromHtml(html, url);
+      addRemoteItems(urls, 'urlStatus');
+    }catch(err){
+      setStatus('urlStatus', 'Could not fetch that page (' + err.message + '). Try Paste HTML instead.', 'err');
+    }
+  });
+
+  // ---------------- Paste HTML tab ----------------
+  document.getElementById('parseHtmlBtn').addEventListener('click', ()=>{
+    const html = document.getElementById('htmlInput').value;
+    const base = document.getElementById('baseUrlInput').value.trim();
+    if(!html.trim()){ setStatus('pasteStatus','Paste some HTML first.','err'); return; }
+    const urls = extractImageUrlsFromHtml(html, base || null);
+    addRemoteItems(urls, 'pasteStatus');
+  });
+
+  // ---------------- Upload tab ----------------
+  const dropZone = document.getElementById('dropZone');
+  const fileInput = document.getElementById('fileInput');
+
+  function handleFiles(fileList){
+    const files = Array.from(fileList).filter(f=>f.type.startsWith('image/'));
+    if(files.length === 0){ setStatus('uploadStatus','No image files found in selection.','err'); return; }
+    files.forEach(file=>{
+      const id = 'it'+(idCounter++);
+      const previewUrl = URL.createObjectURL(file);
+      items.push({
+        id, kind:'file', file, previewUrl,
+        name: sanitizeBase(file.name.replace(/\.[a-zA-Z0-9]{2,5}$/, '')),
+        ext: extFromMime(file.type) || extFromUrl(file.name),
+        include:true
+      });
+    });
+    setStatus('uploadStatus', files.length + ' image(s) added to the contact sheet below.', 'ok');
+    renderGrid();
+  }
+
+  dropZone.addEventListener('click', ()=> fileInput.click());
+  fileInput.addEventListener('change', e=> handleFiles(e.target.files));
+  ['dragover','dragenter'].forEach(evt=>{
+    dropZone.addEventListener(evt, e=>{ e.preventDefault(); dropZone.classList.add('drag'); });
+  });
+  ['dragleave','drop'].forEach(evt=>{
+    dropZone.addEventListener(evt, e=>{ e.preventDefault(); dropZone.classList.remove('drag'); });
+  });
+  dropZone.addEventListener('drop', e=>{
+    if(e.dataTransfer.files && e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
+  });
+
+  // ---------------- Rendering the contact sheet ----------------
+  function renderGrid(){
+    grid.innerHTML = '';
+    if(items.length === 0){
+      grid.appendChild(emptyState);
+      updateCounts();
+      downloadBtn.disabled = true;
+      return;
+    }
+
+    items.forEach((it, idx)=>{
+      const frame = document.createElement('div');
+      frame.className = 'frame' + (it.include ? '' : ' excluded');
+
+      const top = document.createElement('div');
+      top.className = 'frame-top';
+      const num = document.createElement('span');
+      num.className = 'frame-num';
+      num.textContent = String(idx+1).padStart(2,'0');
+      const removeBtn = document.createElement('button');
+      removeBtn.className = 'frame-remove';
+      removeBtn.textContent = '✕';
+      removeBtn.title = 'Remove';
+      removeBtn.addEventListener('click', ()=>{
+        items = items.filter(x=>x.id !== it.id);
+        renderGrid();
+      });
+      top.appendChild(num);
+      top.appendChild(removeBtn);
+
+      const imgwrap = document.createElement('div');
+      imgwrap.className = 'frame-imgwrap';
+      const img = document.createElement('img');
+      img.src = it.kind === 'file' ? it.previewUrl : it.src;
+      img.loading = 'lazy';
+      img.onerror = ()=>{
+        imgwrap.innerHTML = '<div class="broken">Preview blocked<br>by source site</div>';
+      };
+      imgwrap.appendChild(img);
+
+      const nameInput = document.createElement('input');
+      nameInput.type = 'text';
+      nameInput.value = it.name;
+      nameInput.placeholder = 'file name';
+      nameInput.addEventListener('input', ()=>{ it.name = nameInput.value; });
+
+      const meta = document.createElement('div');
+      meta.className = 'frame-meta';
+      const extBadge = document.createElement('span');
+      extBadge.className = 'ext-badge';
+      extBadge.textContent = '.' + it.ext;
+
+      const toggleLabel = document.createElement('label');
+      toggleLabel.className = 'include-toggle';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = it.include;
+      cb.addEventListener('change', ()=>{
+        it.include = cb.checked;
+        frame.classList.toggle('excluded', !it.include);
+        updateCounts();
+      });
+      toggleLabel.appendChild(cb);
+      toggleLabel.appendChild(document.createTextNode('use'));
+
+      meta.appendChild(extBadge);
+      meta.appendChild(toggleLabel);
+
+      frame.appendChild(top);
+      frame.appendChild(imgwrap);
+      frame.appendChild(nameInput);
+      frame.appendChild(meta);
+      grid.appendChild(frame);
+    });
+
+    updateCounts();
+    downloadBtn.disabled = !items.some(it=>it.include);
+  }
+
+  function updateCounts(){
+    countTotal.textContent = items.length;
+    countIncluded.textContent = items.filter(i=>i.include).length;
+  }
+
+  // ---------------- Bulk rename pattern ----------------
+  document.getElementById('applyPatternBtn').addEventListener('click', ()=>{
+    const pattern = sanitizeBase(document.getElementById('patternInput').value.trim() || 'image');
+    let n = 1;
+    items.forEach(it=>{
+      if(!it.include) return;
+      it.name = pattern + '-' + String(n).padStart(2,'0');
+      n++;
+    });
+    renderGrid();
+  });
+
+  // ---------------- Bulk rename from pasted text list ----------------
+  document.getElementById('applyNamesTextBtn').addEventListener('click', ()=>{
+    const raw = document.getElementById('namesTextInput').value;
+    const lines = raw.split(/\r\n|\r|\n/).map(l=>l.trim()).filter(l=>l.length > 0);
+
+    if(items.length === 0){
+      setStatus('bulkUploadStatus', 'Load some images first (section 01) before applying names.', 'err');
+      return;
+    }
+    if(lines.length === 0){
+      setStatus('bulkUploadStatus', 'Type or paste at least one name first.', 'err');
+      return;
+    }
+
+    // Detect mode: every non-empty line has a comma -> filename,newname mapping.
+    // Otherwise -> plain ordered list applied to included frames top-to-bottom.
+    const isMapping = lines.every(l => l.includes(','));
+
+    let applied = 0;
+    let unmatched = 0;
+
+    if(isMapping){
+      const map = new Map();
+      lines.forEach(l=>{
+        const commaIdx = l.indexOf(',');
+        const original = l.slice(0, commaIdx).trim();
+        const newName = l.slice(commaIdx + 1).trim();
+        if(original && newName) map.set(original.toLowerCase(), newName);
+      });
+
+      items.forEach(it=>{
+        // try matching against original filename (with or without extension) or current display name
+        const candidates = [];
+        if(it.kind === 'file') candidates.push(it.file.name.toLowerCase());
+        if(it.kind === 'remote') candidates.push(baseNameFromUrl(it.src).toLowerCase() + '.' + it.ext, baseNameFromUrl(it.src).toLowerCase());
+        candidates.push(it.name.toLowerCase(), it.name.toLowerCase() + '.' + it.ext);
+
+        const match = candidates.find(c => map.has(c));
+        if(match){
+          it.name = sanitizeBase(map.get(match));
+          applied++;
+        }else{
+          unmatched++;
+        }
+      });
+    }else{
+      const included = items.filter(i=>i.include);
+      const count = Math.min(lines.length, included.length);
+      for(let i=0; i<count; i++){
+        included[i].name = sanitizeBase(lines[i]);
+        applied++;
+      }
+      unmatched = Math.max(lines.length - included.length, included.length - lines.length);
+    }
+
+    renderGrid();
+
+    if(applied === 0){
+      setStatus('bulkUploadStatus', 'No names could be matched. Check the format.', 'err');
+    }else if(isMapping){
+      setStatus('bulkUploadStatus', 'Renamed ' + applied + ' image(s) by filename match' + (unmatched ? ', ' + unmatched + ' line(s) had no matching image' : '') + '.', 'ok');
+    }else{
+      const diff = lines.length - items.filter(i=>i.include).length;
+      let extra = '';
+      if(diff > 0) extra = ' (' + diff + ' extra name(s) unused)';
+      if(diff < 0) extra = ' (' + Math.abs(diff) + ' image(s) had no name left to apply)';
+      setStatus('bulkUploadStatus', 'Applied ' + applied + ' name(s) in order' + extra + '.', 'ok');
+    }
+  });
+
+  // ---------------- ZIP export ----------------
+  const progressTrack = document.getElementById('progressTrack');
+  const progressFill = document.getElementById('progressFill');
+
+  downloadBtn.addEventListener('click', async ()=>{
+    const included = items.filter(i=>i.include);
+    if(included.length === 0) return;
+
+    downloadBtn.disabled = true;
+    progressTrack.classList.add('show');
+    progressFill.style.width = '0%';
+    setStatus('exportStatus', 'Packing…');
+
+    const zip = new JSZip();
+    const usedNames = new Map();
+    let done = 0;
+    const failed = [];
+
+    for(const it of included){
+      let base = sanitizeBase(it.name) || 'image';
+      let finalName = base + '.' + it.ext;
+      const countSoFar = usedNames.get(base) || 0;
+      if(countSoFar > 0) finalName = base + '-' + countSoFar + '.' + it.ext;
+      usedNames.set(base, countSoFar + 1);
+
+      try{
+        let blob;
+        if(it.kind === 'file'){
+          blob = it.file;
+        } else {
+          const res = await fetch(PROXY_RAW(it.src));
+          if(!res.ok) throw new Error('fetch failed');
+          blob = await res.blob();
+        }
+        zip.file(finalName, blob);
+      }catch(err){
+        failed.push(it.name);
+      }
+
+      done++;
+      progressFill.style.width = Math.round((done/included.length)*100) + '%';
+      setStatus('exportStatus', 'Packing ' + done + ' / ' + included.length + '…');
+    }
+
+    if(done === failed.length){
+      setStatus('exportStatus', 'All images failed to fetch — try Upload instead.', 'err');
+      downloadBtn.disabled = false;
+      progressTrack.classList.remove('show');
+      return;
+    }
+
+    const content = await zip.generateAsync({type:'blob'});
+    saveAs(content, 'images.zip');
+
+    if(failed.length){
+      setStatus('exportStatus', 'Done, but ' + failed.length + ' image(s) could not be fetched and were skipped.', 'err');
+    }else{
+      setStatus('exportStatus', 'ZIP downloaded — ' + done + ' image(s).', 'ok');
+    }
+    downloadBtn.disabled = false;
+    progressTrack.classList.remove('show');
+  });
+
+  renderGrid();
+})();
+</script>
+
+</body>
+</html>
