@@ -421,30 +421,12 @@
     <div class="section-label"><span class="num">01</span> Load images</div>
 
     <div class="tabs">
-      <button class="tab-btn active" data-tab="url">From URL</button>
-      <button class="tab-btn" data-tab="paste">Paste HTML</button>
+      <button class="tab-btn active" data-tab="paste">Paste HTML</button>
       <button class="tab-btn" data-tab="upload">Upload files</button>
     </div>
 
-    <!-- URL TAB -->
-    <div class="tab-panel active" id="tab-url">
-      <label class="field-label" for="urlInput">Webpage URL</label>
-      <div class="row">
-        <div>
-          <input type="url" id="urlInput" placeholder="https://example.com/gallery">
-        </div>
-        <button class="btn" id="fetchUrlBtn">Extract images</button>
-      </div>
-      <div class="helptext">
-        Fetched through a public read-only proxy so the page's images can be reached from the browser. Some sites
-        block this — if extraction fails, use <strong>Paste HTML</strong> (view-source of the page) or
-        <strong>Upload files</strong> instead.
-      </div>
-      <div class="status-line" id="urlStatus"></div>
-    </div>
-
     <!-- PASTE TAB -->
-    <div class="tab-panel" id="tab-paste">
+    <div class="tab-panel active" id="tab-paste">
       <label class="field-label" for="htmlInput">Page HTML source</label>
       <textarea id="htmlInput" placeholder="Paste the page's HTML source here (Ctrl+U / View Page Source)..."></textarea>
       <div class="row">
@@ -630,22 +612,6 @@
     setStatus(statusId, added + ' image(s) added to the contact sheet below.', 'ok');
     renderGrid();
   }
-
-  // ---------------- URL tab ----------------
-  document.getElementById('fetchUrlBtn').addEventListener('click', async ()=>{
-    const url = document.getElementById('urlInput').value.trim();
-    if(!url){ setStatus('urlStatus','Enter a URL first.','err'); return; }
-    setStatus('urlStatus','Fetching page…');
-    try{
-      const res = await fetch(PROXY_RAW(url));
-      if(!res.ok) throw new Error('HTTP '+res.status);
-      const html = await res.text();
-      const urls = extractImageUrlsFromHtml(html, url);
-      addRemoteItems(urls, 'urlStatus');
-    }catch(err){
-      setStatus('urlStatus', 'Could not fetch that page (' + err.message + '). Try Paste HTML instead.', 'err');
-    }
-  });
 
   // ---------------- Paste HTML tab ----------------
   document.getElementById('parseHtmlBtn').addEventListener('click', ()=>{
